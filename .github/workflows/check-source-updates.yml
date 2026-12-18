@@ -2,7 +2,7 @@ name: Check Linux Mint source updates
 
 on:
   schedule:
-    - cron: '23 5 * * *'
+    - cron: '23 5 * * 1-5'
   workflow_dispatch:
 
 permissions:
