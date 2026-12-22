@@ -76,6 +76,12 @@ def main():
             "--distribution", build["distribution"], "--force-distribution",
             build["changelog_message"], cwd=tree, env=env,
         )
+        # dch renames the source tree directory for native packages when the
+        # new version differs from the directory name, so re-resolve it.
+        trees = [p for p in root.iterdir() if p.is_dir() and (p / "debian/control").is_file()]
+        if len(trees) != 1:
+            raise RuntimeError(f"Expected one source tree after dch, got {trees}")
+        tree = trees[0]
         run(
             "sudo", "mk-build-deps", "--install", "--remove",
             "--tool", "apt-get -y --no-install-recommends", "debian/control",
