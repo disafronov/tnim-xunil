@@ -1,0 +1,13 @@
+# Linux Mint's published source package, not the development fork.
+# The .dsc references and hashes its source archives.
+source:
+  package: cinnamon-screensaver
+  version: "6.6.3+mint22.3"
+  format: "3.0 (native)"
+maintainer:
+  name: Dmitrii Safronov
+  email: dhameoelin@gmail.com
+build:
+  distribution: zena
+  version_suffix: "+disafronov"
+  changelog_message: Apply locally maintained cinnamon-screensaver fixes.
