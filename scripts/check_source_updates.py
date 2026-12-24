@@ -25,27 +25,17 @@ def main():
     source = data["source"]
     package, current = source["package"], source["version"]
 
-    # The source version is pinned in the manifest; Mint can retain versions
-    # carrying an older release suffix in newer distribution indices.
-    # Restrict to the configured Mint archive rather than the version suffix.
-    indices = subprocess.check_output(
-        ["apt-get", "indextargets", "--format", "$(FILENAME)",
-         "Created-By: Sources", "Origin: linuxmint"],
-        text=True,
-    ).splitlines()
+    # Match the same source package and format as the builder.
+    output = subprocess.check_output(["apt-cache", "showsrc", package], text=True)
     candidates = []
-    for index in indices:
-        output = subprocess.check_output(
-            ["/usr/lib/apt/apt-helper", "cat-file", index], text=True,
-        )
-        for record in re.split(r"\n\s*\n", output):
-            if re.search(r"^Package:\s*" + re.escape(package) + r"\s*$",
-                         record, re.MULTILINE):
-                candidates.extend(re.findall(
-                    r"^Version:\s*(\S+)\s*$", record, re.MULTILINE,
-                ))
+    for record in re.split(r"\n\s*\n", output):
+        fields = dict(re.findall(r"^([A-Za-z-]+):[ \t]*(.*)$", record, re.MULTILINE))
+        if (fields.get("Package") == package
+                and fields.get("Format") == source["format"]
+                and fields.get("Version")):
+            candidates.append(fields["Version"])
     if not candidates:
-        raise RuntimeError(f"No {package} source versions for {distro} in APT indices")
+        raise RuntimeError(f"No {package} source versions with format {source['format']} in APT indices")
 
     latest = candidates[0]
     for version in candidates[1:]:
