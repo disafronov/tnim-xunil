@@ -25,11 +25,12 @@ def main():
     source = data["source"]
     package, current = source["package"], source["version"]
 
-    # Select source indices by their APT distribution, not by version naming.
-    distro = data["build"]["distribution"]
+    # The source version is pinned in the manifest; Mint can retain versions
+    # carrying an older release suffix in newer distribution indices.
+    # Restrict to the configured Mint archive rather than the version suffix.
     indices = subprocess.check_output(
         ["apt-get", "indextargets", "--format", "$(FILENAME)",
-         "Created-By: Sources", f"Codename: {distro}"],
+         "Created-By: Sources", "Origin: linuxmint"],
         text=True,
     ).splitlines()
     candidates = []
