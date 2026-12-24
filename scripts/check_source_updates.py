@@ -25,14 +25,24 @@ def main():
     source = data["source"]
     package, current = source["package"], source["version"]
 
-    # Use the very same APT source indices as 'apt-get source' in the builder.
-    output = subprocess.check_output(["apt-cache", "showsrc", package], text=True)
-    versions = re.findall(r"^Version:\s*(\S+)\s*$", output, re.MULTILINE)
-    # Mint revisions for this distribution are distinguished from Ubuntu
-    # versions by the distribution suffix already pinned in the manifest.
+    # Select source indices by their APT distribution, not by version naming.
     distro = data["build"]["distribution"]
-    suffix = f"+{distro}"
-    candidates = [v for v in versions if suffix in v]
+    indices = subprocess.check_output(
+        ["apt-get", "indextargets", "--format", "$(FILENAME)",
+         "Created-By: Sources", f"Codename: {distro}"],
+        text=True,
+    ).splitlines()
+    candidates = []
+    for index in indices:
+        output = subprocess.check_output(
+            ["/usr/lib/apt/apt-helper", "cat-file", index], text=True,
+        )
+        for record in re.split(r"\n\s*\n", output):
+            if re.search(r"^Package:\s*" + re.escape(package) + r"\s*$",
+                         record, re.MULTILINE):
+                candidates.extend(re.findall(
+                    r"^Version:\s*(\S+)\s*$", record, re.MULTILINE,
+                ))
     if not candidates:
         raise RuntimeError(f"No {package} source versions for {distro} in APT indices")
 
