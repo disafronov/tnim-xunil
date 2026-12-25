@@ -12,15 +12,13 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: apt-pages
   cancel-in-progress: false
 
 jobs:
-  publish:
+  build:
     container:
       image: linuxmintd/mint22.3-amd64:latest
       options: --security-opt seccomp=unconfined --cap-add LINUX_IMMUTABLE
@@ -29,6 +27,12 @@ jobs:
         shell: bash
     runs-on: ubuntu-24.04
     timeout-minutes: 120
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    outputs:
+      publish: ${{ steps.changed.outputs.publish }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -260,7 +264,18 @@ jobs:
         if: steps.changed.outputs.publish == 'true'
         with:
           path: ${{ runner.temp }}/site
+
+  deploy:
+    if: needs.build.outputs.publish == 'true'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - name: Deploy GitHub Pages
-        if: steps.changed.outputs.publish == 'true'
         id: deployment
         uses: actions/deploy-pages@v5
