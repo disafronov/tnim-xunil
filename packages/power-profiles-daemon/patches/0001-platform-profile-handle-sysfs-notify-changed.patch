@@ -18,11 +18,15 @@ a NULL monitor.  When storing the active profile after a write, keep the
 mapped platform_profile value so emulated aliases are represented
 consistently.
 
+The upstream integration test is backported with small adaptations for
+the 0.21 test harness API (write_file_contents).
+
 Upstream: https://gitlab.freedesktop.org/upower/power-profiles-daemon/-/commit/5e18fc9a18ce
 Origin: upstream, https://gitlab.freedesktop.org/upower/power-profiles-daemon/-/merge_requests/192
 ---
  src/ppd-driver-platform-profile.c | 13 ++++++++++---
- 1 file changed, 10 insertions(+), 3 deletions(-)
+ tests/integration_test.py          | 26 ++++++++++++++++++++++++++
+ 2 files changed, 36 insertions(+), 3 deletions(-)
 
 --- a/src/ppd-driver-platform-profile.c
 +++ b/src/ppd-driver-platform-profile.c
@@ -69,3 +73,38 @@ Origin: upstream, https://gitlab.freedesktop.org/upower/power-profiles-daemon/-/
    self->acpi_platform_profile_changed_id =
      g_signal_connect (G_OBJECT (self->acpi_platform_profile_mon), "changed",
                        G_CALLBACK (acpi_platform_profile_changed), self);
+--- a/tests/integration_test.py
++++ b/tests/integration_test.py
+@@ -1692,6 +1692,32 @@
+             self.read_sysfs_file("sys/firmware/acpi/platform_profile"), b"balanced"
+         )
+ 
++    def test_platform_profile_hotkey(self):
++        self.create_platform_profile()
++        acpi_dir = os.path.join(self.testbed.get_root_dir(), "sys/firmware/acpi/")
++        self.write_file_contents(
++            os.path.join(acpi_dir, "platform_profile_choices"),
++            "balanced performance\n",
++        )
++        path = os.path.join(acpi_dir, "platform_profile")
++        alias = os.path.join(self.testbed.get_root_dir(), "firmware-profile")
++        os.link(path, alias)
++        self.start_daemon()
++        self.set_dbus_property("ActiveProfile", GLib.Variant.new_string("performance"))
++        self.set_dbus_property("ActiveProfile", GLib.Variant.new_string("power-saver"))
++        self.assert_eventually(
++            lambda: self.changed_properties.get("ActiveProfile") == "power-saver",
++            keep_checking=200,
++        )
++
++        # Modify the watched inode without closing a writer in the watched directory.
++        with open(alias, "r+b", buffering=0) as firmware:
++            for profile in ("performance", "balanced"):
++                os.pwrite(firmware.fileno(), profile.ljust(11).encode() + b"\n", 0)
++                self.assert_dbus_property_eventually_is(
++                    "ActiveProfile", profile, timeout=700
++                )
++
+     def test_hold_release_profile(self):
+         self.create_platform_profile()
+         self.start_daemon()
