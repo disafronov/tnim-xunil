@@ -98,7 +98,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/debs"
+          mkdir -p "$RUNNER_TEMP/debs" "$RUNNER_TEMP/build-tmp"
+          export TMPDIR="$RUNNER_TEMP/build-tmp"
           while IFS= read -r package; do
             [[ -n "$package" ]] || continue
             /usr/bin/python3 scripts/build_package.py \
