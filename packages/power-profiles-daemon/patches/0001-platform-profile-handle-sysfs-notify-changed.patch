@@ -1,0 +1,71 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mario Limonciello <superm1@gmail.com>
+Date: Sat, 15 Nov 2025 14:54:05 -0600
+Subject: [PATCH] ppd-driver-platform-profile: Fix handling of sysfs_notify()
+ from the kernel
+
+Backport of upstream commit 5e18fc9a18ce ("ppd-driver-platform-profile:
+Fix handling of sysfs_notify() from the kernel"), adapted for
+power-profiles-daemon 0.21-1ubuntu3 (Ubuntu noble / Linux Mint 22.3).
+
+The kernel's platform_profile_changed() calls sysfs_notify(), which
+translates to a G_FILE_MONITOR_EVENT_CHANGED inotify event rather than
+G_FILE_MONITOR_EVENT_CHANGES_DONE_HINT.  Accept both events so profile
+changes triggered by firmware/hotkeys are observed.
+
+Also watch hard links, disable monitor rate limiting, and guard against
+a NULL monitor.  When storing the active profile after a write, keep the
+mapped platform_profile value so emulated aliases are represented
+consistently.
+
+Upstream: https://gitlab.freedesktop.org/upower/power-profiles-daemon/-/commit/5e18fc9a18ce
+Origin: upstream, https://gitlab.freedesktop.org/upower/power-profiles-daemon/-/merge_requests/192
+---
+ src/ppd-driver-platform-profile.c | 13 ++++++++++---
+ 1 file changed, 10 insertions(+), 3 deletions(-)
+
+--- a/src/ppd-driver-platform-profile.c
++++ b/src/ppd-driver-platform-profile.c
+@@ -97,7 +97,7 @@
+     return PPD_PROFILE_PERFORMANCE;
+ 
+   g_debug ("Unhandled ACPI platform profile '%s'", str);
+-  g_return_val_if_reached (PPD_PROFILE_UNSET);
++  return PPD_PROFILE_UNSET;
+ }
+ 
+ static PpdProfile
+@@ -226,7 +226,9 @@
+ 
+   g_return_if_fail (event_type != G_FILE_MONITOR_EVENT_DELETED);
+ 
+-  if (event_type == G_FILE_MONITOR_EVENT_CHANGES_DONE_HINT)
++  /* sysfs_notify() reports a modification without a close-write event. */
++  if (event_type == G_FILE_MONITOR_EVENT_CHANGED ||
++      event_type == G_FILE_MONITOR_EVENT_CHANGES_DONE_HINT)
+     update_acpi_platform_profile_state (self);
+ }
+ 
+@@ -270,7 +272,7 @@
+   g_signal_handler_unblock (G_OBJECT (self->acpi_platform_profile_mon), self->acpi_platform_profile_changed_id);
+ 
+   g_debug ("Successfully switched to profile %s", ppd_profile_to_str (profile));
+-  self->acpi_platform_profile = profile;
++  self->acpi_platform_profile = acpi_platform_profile_value_to_profile (platform_profile_value);
+   return TRUE;
+ }
+ 
+@@ -312,9 +314,12 @@
+ 
+   acpi_platform_profile = g_file_new_for_path (platform_profile_path);
+   self->acpi_platform_profile_mon = g_file_monitor (acpi_platform_profile,
+-                                                    G_FILE_MONITOR_NONE,
++                                                    G_FILE_MONITOR_WATCH_HARD_LINKS,
+                                                     NULL,
+                                                     NULL);
++  if (!self->acpi_platform_profile_mon)
++    return PPD_PROBE_RESULT_FAIL;
++  g_file_monitor_set_rate_limit (self->acpi_platform_profile_mon, 0);
+   self->acpi_platform_profile_changed_id =
+     g_signal_connect (G_OBJECT (self->acpi_platform_profile_mon), "changed",
+                       G_CALLBACK (acpi_platform_profile_changed), self);

@@ -1,0 +1,13 @@
+# Ubuntu noble source package used by Linux Mint 22.3 (Zena).
+# The .dsc references and hashes its source archives.
+source:
+  package: power-profiles-daemon
+  version: "0.21-1ubuntu3"
+  format: "3.0 (quilt)"
+maintainer:
+  name: Dmitrii Safronov
+  email: dhameoelin@gmail.com
+build:
+  distribution: zena
+  version_suffix: "+disafronov"
+  changelog_message: Backport upstream fix for platform_profile sysfs notify handling.
