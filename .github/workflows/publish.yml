@@ -27,10 +27,6 @@ jobs:
         shell: bash
     runs-on: ubuntu-24.04
     timeout-minutes: 120
-    permissions:
-      contents: read
-      pages: write
-      id-token: write
     outputs:
       publish: ${{ steps.changed.outputs.publish }}
     steps:
@@ -66,14 +62,23 @@ jobs:
           sudo apt-get -y dist-upgrade
           sudo apt-get install -y --no-install-recommends \
             equivs patch python3-yaml apt-utils gnupg
+      - name: Determine APT repository URL
+        id: apt_repo
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "url=https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/" >> "$GITHUB_OUTPUT"
+
       - name: Restore published packages
         id: restore
         shell: bash
+        env:
+          APT_REPO_URL: ${{ steps.apt_repo.outputs.url }}
         run: |
           set -euo pipefail
           # A missing index means an empty archive; corrupt downloads are fatal.
           python3 scripts/restore_apt.py \
-            https://disafronov.github.io/tnim-xunil/ "$RUNNER_TEMP/site" \
+            "$APT_REPO_URL" "$RUNNER_TEMP/site" \
             --missing-sources "$RUNNER_TEMP/missing-sources" \
             > "$RUNNER_TEMP/published-sha"
           sha="$(cat "$RUNNER_TEMP/published-sha")"
@@ -153,7 +158,7 @@ jobs:
           if [[ "$publish" == false ]]; then
             # Verify the files not covered by the signed package index.
             /usr/bin/python3 -m scripts.check_published_files \
-              https://disafronov.github.io/tnim-xunil/ \
+              "${{ steps.apt_repo.outputs.url }}" \
               --public-key tnim-xunil.asc --index-html index.html || publish=true
           fi
           echo "publish=$publish" >> "$GITHUB_OUTPUT"
@@ -257,9 +262,6 @@ jobs:
           name: apt-repository
           path: ${{ runner.temp }}/site/
           include-hidden-files: true
-      - name: Configure Pages
-        if: steps.changed.outputs.publish == 'true'
-        uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         if: steps.changed.outputs.publish == 'true'
         with:
@@ -276,6 +278,8 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - name: Configure Pages
+        uses: actions/configure-pages@v6
       - name: Deploy GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5
