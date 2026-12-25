@@ -23,7 +23,7 @@ jobs:
   publish:
     container:
       image: linuxmintd/mint22.3-amd64:latest
-      options: --security-opt seccomp=unconfined
+      options: --security-opt seccomp=unconfined --cap-add LINUX_IMMUTABLE
     defaults:
       run:
         shell: bash
@@ -159,7 +159,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/debs" "$RUNNER_TEMP/site/pool"
+          mkdir -p "$RUNNER_TEMP/debs" "$RUNNER_TEMP/site/pool" "$RUNNER_TEMP/build-tmp"
+          export TMPDIR="$RUNNER_TEMP/build-tmp"
           while IFS= read -r package_dir; do
             [[ -n "$package_dir" ]] || continue
             /usr/bin/python3 scripts/build_package.py "$package_dir" "$RUNNER_TEMP/debs"
